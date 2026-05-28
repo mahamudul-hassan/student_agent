@@ -7,33 +7,33 @@ def get_connection():
     """Return a SQLite connection to the database."""
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row  # allows dict-like access
+    conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
  
 def initialize_database():
-    """Create all tables if they don't exist."""
+    """Create all tables if they don't exist. Also runs safe migrations."""
     conn = get_connection()
-    cur = conn.cursor()
+    cur  = conn.cursor()
  
     # ── Users ────────────────────────────────────────────────────────────────
     cur.execute("""
         CREATE TABLE IF NOT EXISTS users (
-            id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            username    TEXT    UNIQUE NOT NULL,
-            password    TEXT    NOT NULL,
-            created_at  TEXT    DEFAULT (datetime('now'))
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            username   TEXT    UNIQUE NOT NULL,
+            password   TEXT    NOT NULL,
+            created_at TEXT    DEFAULT (datetime('now'))
         )
     """)
  
     # ── Chats ────────────────────────────────────────────────────────────────
     cur.execute("""
         CREATE TABLE IF NOT EXISTS chats (
-            id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id     INTEGER NOT NULL,
-            chapter_id  INTEGER NOT NULL,
-            title       TEXT    NOT NULL DEFAULT 'নতুন চ্যাট',
-            created_at  TEXT    DEFAULT (datetime('now')),
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            chapter_id INTEGER NOT NULL,
+            title      TEXT    NOT NULL DEFAULT 'নতুন চ্যাট',
+            created_at TEXT    DEFAULT (datetime('now')),
             FOREIGN KEY (user_id) REFERENCES users(id)
         )
     """)
@@ -54,22 +54,23 @@ def initialize_database():
     # ── Notes ────────────────────────────────────────────────────────────────
     cur.execute("""
         CREATE TABLE IF NOT EXISTS notes (
-            id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id     INTEGER NOT NULL,
-            chat_id     INTEGER,
-            chapter_id  INTEGER,
-            title       TEXT    NOT NULL,
-            content     TEXT    NOT NULL,
-            created_at  TEXT    DEFAULT (datetime('now')),
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            chat_id    INTEGER,
+            chapter_id INTEGER,
+            title      TEXT    NOT NULL,
+            content    TEXT    NOT NULL,
+            created_at TEXT    DEFAULT (datetime('now')),
             FOREIGN KEY (user_id) REFERENCES users(id)
         )
     """)
  
-    # ── Exam Instances (immutable) ────────────────────────────────────────────
+    # ── Exam Instances (immutable once created) ───────────────────────────────
     cur.execute("""
         CREATE TABLE IF NOT EXISTS exam_instances (
             id           INTEGER PRIMARY KEY AUTOINCREMENT,
             exam_type    TEXT    NOT NULL,
+            difficulty   TEXT    NOT NULL DEFAULT 'normal',
             chapter_id   INTEGER,
             questions    TEXT    NOT NULL,
             time_seconds INTEGER NOT NULL,
@@ -77,18 +78,23 @@ def initialize_database():
         )
     """)
  
+    # ── Safe migration: add 'difficulty' column if upgrading from old DB ──────
+    existing_cols = [row[1] for row in cur.execute("PRAGMA table_info(exam_instances)")]
+    if "difficulty" not in existing_cols:
+        cur.execute("ALTER TABLE exam_instances ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'normal'")
+ 
     # ── Exam Attempts ─────────────────────────────────────────────────────────
     cur.execute("""
         CREATE TABLE IF NOT EXISTS exam_attempts (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id         INTEGER NOT NULL,
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id          INTEGER NOT NULL,
             exam_instance_id INTEGER NOT NULL,
-            answers         TEXT    DEFAULT '{}',
-            score           REAL,
-            feedback        TEXT,
-            completed       INTEGER DEFAULT 0,
-            started_at      TEXT    DEFAULT (datetime('now')),
-            completed_at    TEXT,
+            answers          TEXT    DEFAULT '{}',
+            score            REAL,
+            feedback         TEXT,
+            completed        INTEGER DEFAULT 0,
+            started_at       TEXT    DEFAULT (datetime('now')),
+            completed_at     TEXT,
             FOREIGN KEY (user_id)          REFERENCES users(id),
             FOREIGN KEY (exam_instance_id) REFERENCES exam_instances(id)
         )
